@@ -538,6 +538,14 @@ radioError_t radioGetData( radioDataMessageContents_t * body )
     return err;
 }
 
+void radioFlushData( void )
+{
+    if ( radio.initialized )
+    {
+        osMessageQueueReset(radio.hw.rxQueue);
+    }
+}
+
 sessionState_t getSessionState( void )
 {
     return session.state;
