@@ -26,8 +26,7 @@ typedef struct
     uint8_t opponentId; 
 } sessionInfo_t;
 
-static uint8_t id;
-__weak uint8_t getId( void ) {return id;}
+__weak uint8_t getId( void ) {return BOARD_ID;}
 
 static radio_t radio = {0};
 static SX1278_hw_t moduleHw = {0};
@@ -37,7 +36,7 @@ static sessionInfo_t session = {0};
 static unsigned long receivedPacketCount = 0;
 static unsigned long sentPacketCount = 0;
 
-#define SESSION_TIMEOUT 10000 // after 3 seconds of no pings, the session times out
+#define SESSION_TIMEOUT 3000 // after 3 seconds of no pings, the session times out
 
 #define RADIO_MUTEX_TIMOUT_MS 1000
 
@@ -50,6 +49,10 @@ static unsigned long sentPacketCount = 0;
    so two boards don't lock into transmitting at the same time */
 #define BEACON_PERIOD_MS 500
 #define BEACON_JITTER_MS 200
+
+/* random delay before every transmission, so two boards sending on the same
+   schedule don't keep transmitting over each other (must be > ~80ms tx time) */
+#define TX_JITTER_MS 150
 
 #define SX1278_VERSION 0x12 // expected value of RegVersion
 
@@ -80,8 +83,6 @@ radioError_t radioInit( radiohw_t * hw )
          osMessageQueueGetMsgSize( hw->txQueue ) != RADIO_MESSAGE_SIZE ) return RADIO_ERR;
     radio.hw = *hw;
     
-    id = (uint8_t)HAL_GetUIDw0();
-
     // initialize LoRa module
     moduleHw.dio0.port = RADIO_DIO0_GPIO_Port;
 	moduleHw.dio0.pin = RADIO_DIO0_Pin;
@@ -271,6 +272,10 @@ void radioReceiverTaskRunner( void )
                           session.state == IN_SESSION &&
                           msg.header.id == session.opponentId )
                 {
+                    /* data from our opponent also counts as a ping */
+                    availableOpponent * op = findOpponent( msg.header.id );
+                    if ( op != NULL ) op->lastPing = HAL_GetTick();
+
                     /* only game data from our opponent goes to the game loop */
                     osMessageQueuePut( radio.hw.rxQueue, &msg, 0, 0 );
                 }
@@ -286,14 +291,29 @@ void radioReceiverTaskRunner( void )
     osDelay( RADIO_RX_POLL_MS );
 }
 
+/**
+ * @brief random transmit delay in [0, TX_JITTER_MS). Seeded from the board id
+ *        so two boards pick different delays
+ */
+static uint32_t txJitterMs( void )
+{
+    static uint32_t state = 0;
+    if ( state == 0 ) state = ( getId() * 2654435761u ) ^ HAL_GetTick();
+    state = state * 1664525u + 1013904223u;
+    return ( state >> 16 ) % TX_JITTER_MS;
+}
+
 void radioTransmitterTaskRunner( void )
 {
     if ( radio.initialized )
     {
         radioMessage_t msg;
-        /* block until the game loop queues something to send */
+        /* block until something (beacon or game data) is queued to send */
         if ( osMessageQueueGet( radio.hw.txQueue, &msg, NULL, osWaitForever ) == osOK )
         {
+            /* mutex isn't held here, so the receiver keeps listening */
+            osDelay( txJitterMs() );
+
             /* if we can't get the radio this message is dropped; game data is
                sent continuously so the next one replaces it */
             if ( osMutexAcquire( radio.hw.radioMutex, RADIO_MUTEX_TIMOUT_MS ) == osOK )
@@ -411,17 +431,14 @@ void radioBroadcast( char * displayName, uint64_t seed )
             } break;
         }
 
-        /* build message */
+        osMutexRelease( radio.hw.radioMutex );
+
+        /* build message and hand it to the transmitter task */
         radioMessage_t msg;
         if ( radioBuildMessage( &beacon, BEACON_PKT_LEN, BEACON, &msg ) == RADIO_OK )
         {
-            /* send beacon */
-            SX1278_transmit( &radio.module, (uint8_t*) &msg, RADIO_MESSAGE_SIZE, RADIO_TX_TIMEOUT_MS );
-            /* back to listening */
-            SX1278_receive( &radio.module, RADIO_MESSAGE_SIZE, RADIO_RX_TIMEOUT_MS );
+            osMessageQueuePut( radio.hw.txQueue, &msg, 0, 0 );
         }
-
-        osMutexRelease( radio.hw.radioMutex );
     }
 }
 
@@ -439,9 +456,11 @@ radioError_t radioSessionRequestJoin( availableOpponent op, uint64_t localSeed, 
         {
             /* opponent doesn't exist */
         }
-        else if ( opState == IN_SESSION && waitingForUs )
+        else if ( opState == IN_SESSION && waitingForUs &&
+                  session.state != NONE && session.opponentId == op.id )
         {
-            /* they already requested us, so we can join the session */
+            /* we requested them and they already accepted. Requires our own
+               request, so a stale beacon from a finished game can't match */
             session.opponentId = op.id;
             session.state      = IN_SESSION;
             *sessionSeed       = op.id > getId() ? op.info.seed : localSeed; // use the larger ids seed
@@ -471,13 +490,15 @@ radioError_t radioSessionRequestJoin( availableOpponent op, uint64_t localSeed, 
     return err;
 }
 
-void radioSessionWithdrawlRequestJoin( void )
+void radioSessionEnd( void )
 {
     if ( radio.initialized &&
          osMutexAcquire( radio.hw.radioMutex, RADIO_MUTEX_TIMOUT_MS ) == osOK )
     {
         session.opponentId = 0;
         session.state      = NONE;
+        /* forget old beacons, opponents must beacon again to be listed */
+        memset( availableOpponents, 0, sizeof( availableOpponents ) );
 
         osMutexRelease( radio.hw.radioMutex );
     }
@@ -515,14 +536,6 @@ radioError_t radioGetData( radioDataMessageContents_t * body )
         }
     }
     return err;
-}
-
-void radioFlushData( void )
-{
-    if ( radio.initialized )
-    {
-        osMessageQueueReset(radio.hw.rxQueue);
-    }
 }
 
 sessionState_t getSessionState( void )

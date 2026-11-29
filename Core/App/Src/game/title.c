@@ -101,6 +101,7 @@ void delegateBack()
         } break;
         case(TITLE_WAITING):
         {
+            radioSessionEnd(); // withdraw our join request
             cursorMax = 1; // Lock the cursor
             cursorPosition = 0;
             titleGameState = TITLE_JOIN;
@@ -119,7 +120,9 @@ void titleEnter()
     cursorMax = 2;
     titleGameState = TITLE_MAIN;
 
-    selectedOpponent = (availableOpponent){ .id = 0 }; 
+    selectedOpponent = (availableOpponent){ .id = 0 };
+
+    radioSessionEnd(); // leaving a game (or booting), drop any old session
 
     radioFlushData();
 

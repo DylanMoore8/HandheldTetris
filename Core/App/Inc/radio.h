@@ -117,6 +117,12 @@ void radioGetAvailableOpponents( availableOpponent * ops, int len );
 radioError_t radioSessionRequestJoin( availableOpponent op, uint64_t localSeed, uint64_t * sessionSeed );
 
 /**
+ * @brief End the current session or withdraw a join request, and clear the
+ *        available opponents table
+ */
+void radioSessionEnd( void );
+
+/**
  * @brief sends bytes over radio connection
  * 
  * @param[in] bytes array of bytes being sent
