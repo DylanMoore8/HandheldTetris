@@ -36,7 +36,7 @@ static sessionInfo_t session = {0};
 static unsigned long receivedPacketCount = 0;
 static unsigned long sentPacketCount = 0;
 
-#define SESSION_TIMEOUT 3000 // after 3 seconds of no pings, the session times out
+#define SESSION_TIMEOUT 10000 // after 3 seconds of no pings, the session times out
 
 #define RADIO_MUTEX_TIMOUT_MS 1000
 

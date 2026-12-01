@@ -29,10 +29,12 @@
 #include "game.h"
 #include "input.h"
 #include "ssd1306.h"
+#include "diagnostics.h"
 #include "usart.h"
 #include "stdio.h"
 #include "string.h"
 #include "stdbool.h"
+#include "tim.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -146,6 +148,25 @@ void StartTask03(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
+/* Hook prototypes */
+void configureTimerForRunTimeStats(void);
+unsigned long getRunTimeCounterValue(void);
+
+/* USER CODE BEGIN 1 */
+/* Functions needed when configGENERATE_RUN_TIME_STATS is on */
+/* USER CODE BEGIN 1 */
+void configureTimerForRunTimeStats(void)
+{
+    HAL_TIM_Base_Start(&htim5);
+}
+
+unsigned long getRunTimeCounterValue(void)
+{
+    return __HAL_TIM_GET_COUNTER(&htim5);
+}
+
+/* USER CODE END 1 */
+
 /**
   * @brief  FreeRTOS initialization
   * @param  None
@@ -242,12 +263,17 @@ void StartDefaultTask(void *argument)
     }
   };
 
+#ifdef DIAGNOSTICS
+  diagnosticsInit();
+#endif
+
   radioInit( &hw );
   initInput( &inputHw );
   ssd1306_Init();
 
   screenInit();
   gameInit();
+
   /* Infinite loop */
   for(;;)
   {

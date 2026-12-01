@@ -2,3 +2,4 @@ build
 mx.scratch
 !.settings
 Drivers/SX1278/
+diagnostics

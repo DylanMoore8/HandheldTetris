@@ -61,6 +61,7 @@ void delegateSelect()
             {
                 case(0): // SOLO
                 {
+                    setGameSeed(seed);
                     setGameMode(GAME_MODE_SOLO); // Set global game mode.
                     queueState(STATE_SESSION); // Launch the game.
                 } break;

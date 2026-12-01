@@ -56,6 +56,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/App/Src/screen.c
     Core/App/Src/input.c
     Core/App/Src/radio.c
+    Core/App/Src/diagnostics.c
     Drivers/SX1278/SX1278/driver/SX1278.c
     Drivers/SX1278/SX1278/driver/SX1278_hw.c
     Drivers/ssd1306/ssd1306.c
@@ -95,6 +96,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     BOARD_ID=${id}
     USE_NAME=${useName}
+    DIAGNOSTICS
 )
 
 # Remove wrong libob.a library dependency when using cpp files
