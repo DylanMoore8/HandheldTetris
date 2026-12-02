@@ -81,7 +81,7 @@ const osThreadAttr_t radioReceiver_attributes = {
   .cb_size = sizeof(radioReceiverControlBlock),
   .stack_mem = &radioReceiverBuffer[0],
   .stack_size = sizeof(radioReceiverBuffer),
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityBelowNormal,
 };
 /* Definitions for radioTransmitte */
 osThreadId_t radioTransmitteHandle;
@@ -93,7 +93,7 @@ const osThreadAttr_t radioTransmitte_attributes = {
   .cb_size = sizeof(radioTransmitteControlBlock),
   .stack_mem = &radioTransmitteBuffer[0],
   .stack_size = sizeof(radioTransmitteBuffer),
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityBelowNormal,
 };
 /* Definitions for radioReceived */
 osMessageQueueId_t radioReceivedHandle;

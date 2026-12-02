@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "SX1278.h"
+#include "cmsis_os2.h"
 
 #include "radio.h"
 
@@ -42,7 +43,7 @@ static unsigned long sentPacketCount = 0;
 
 #define RADIO_TX_TIMEOUT_MS 2000 // max wait for TxDone (0 would wait forever)
 #define RADIO_RX_TIMEOUT_MS 2000 // max wait for the chip to enter RX
-#define RADIO_RX_POLL_MS    5    // receiver task poll period
+#define RADIO_POLL_MS    1       // receiver transmitter task poll period
 
 /* a beacon takes ~80ms (2x config + ~51ms airtime), so sending one every game
    tick would leave the radio almost never in RX. Beacon slowly with some jitter
@@ -238,6 +239,7 @@ static void expireOpponents( void )
 
 void radioReceiverTaskRunner( void )
 {
+    uint32_t start_time = osKernelGetTickCount();
     if ( radio.initialized )
     {
         if ( osMutexAcquire( radio.hw.radioMutex, RADIO_MUTEX_TIMOUT_MS) == osOK )
@@ -286,9 +288,10 @@ void radioReceiverTaskRunner( void )
             osMutexRelease( radio.hw.radioMutex );
         }
     }
-
-    /* poll period; a packet takes ~30ms on air so this won't miss any */
-    osDelay( RADIO_RX_POLL_MS );
+    else
+    {
+        osDelayUntil( start_time + RADIO_POLL_MS );
+    }
 }
 
 /**
@@ -305,6 +308,7 @@ static uint32_t txJitterMs( void )
 
 void radioTransmitterTaskRunner( void )
 {
+    uint32_t start_time = osKernelGetTickCount();
     if ( radio.initialized )
     {
         radioMessage_t msg;
@@ -329,7 +333,7 @@ void radioTransmitterTaskRunner( void )
     }
     else
     {
-        osDelay( RADIO_RX_POLL_MS ); // don't spin before init
+        osDelay( start_time + RADIO_POLL_MS ); // don't spin before init
     }
 }
 
